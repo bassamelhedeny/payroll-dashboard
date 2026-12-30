@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>نظام الحضور والرواتب</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#1d2330;--muted:#647083;--line:#e2e6ec;--accent:#2c6bd6;--good:#1f8a4c;--bad:#c53030;--warn:#b7791f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,"Segoe UI",Tahoma,Arial,sans-serif;font-size:15px}
+header{padding:16px;max-width:1200px;margin:0 auto}
+h1{font-size:20px;margin:0 0 4px}.sub{color:var(--muted);font-size:13px}
+nav{display:flex;gap:8px;padding:8px 16px;max-width:1200px;margin:0 auto;flex-wrap:wrap}
+nav button{border:1px solid var(--line);background:var(--card);padding:8px 14px;border-radius:999px;cursor:pointer;font:inherit}
+nav button[aria-selected="true"]{background:var(--accent);color:#fff;border-color:var(--accent)}
+main{padding:8px 16px 32px;max-width:1200px;margin:0 auto}
+.panel[hidden]{display:none}
+.filters{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin:8px 0 12px}
+label{display:grid;gap:4px;font-size:13px;color:var(--muted)}
+input,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:40px;width:100%}
+.grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin:12px 0}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
+.kpi b{display:block;font-size:20px}.kpi span{color:var(--muted);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:auto;margin-bottom:12px}
+table{width:100%;border-collapse:collapse;min-width:640px}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{font-size:13px;color:var(--muted);font-weight:600;background:var(--card);position:sticky;top:0}
+.ok{color:var(--good)}.bad{color:var(--bad)}.late{color:var(--warn)}
+.chart{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin:12px 0}
+#gate{max-width:360px;margin:12vh auto;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px}
+#gate button{margin-top:10px;width:100%;padding:10px;border:0;border-radius:8px;background:var(--accent);color:#fff;font:inherit;cursor:pointer}
+.err{color:var(--bad);font-size:13px;min-height:18px;margin-top:6px}
+.note{font-size:13px;color:var(--muted);margin:8px 0}
+</style>
+</head>
+<body>
+<div id="gate">
+  <h1>نظام الحضور والرواتب</h1>
+  <p class="sub">ادخل كلمة السر عشان تفتح البيانات</p>
+  <label>كلمة السر<input type="password" id="pw" autocomplete="current-password"></label>
+  <button id="go">دخول</button>
+  <div class="err" id="gerr"></div>
+</div>
+
+<div id="app" hidden>
+<header><h1>نظام الحضور والرواتب</h1><div class="sub" id="psub"></div></header>
+<nav role="tablist">
+  <button role="tab" id="t-att" aria-selected="true">الحضور (نوفمبر–ديسمبر 2026)</button>
+  <button role="tab" id="t-pay26" aria-selected="false">المرتبات (نوفمبر–ديسمبر 2026)</button>
+  <button role="tab" id="t-y27" aria-selected="false">سنة 2027</button>
+  <button role="tab" id="t-bal" aria-selected="false">أرصدة الإجازات 2027</button>
+</nav>
+<main>
+  <section id="p-att" class="panel">
+    <div class="filters">
+      <label>اليوم<input type="date" id="a-date" min="2026-11-26" max="2026-12-25"></label>
+      <label>بحث بالاسم أو الكود<input type="search" id="a-q"></label>
+      <label>الموقع<select id="a-site"><option value="">كل المواقع</option></select></label>
+      <label>الحالة<select id="a-st"><option value="">الكل</option><option value="in">حاضر</option><option value="late">متأخر</option><option value="abs">غائب</option><option value="off">راحة</option><option value="ot">فيه إضافي</option></select></label>
+    </div>
+    <div class="grid" id="a-kpis"></div>
+    <div class="card"><table><thead><tr><th>الكود</th><th>الاسم</th><th>الموقع</th><th>حضور</th><th>انصراف</th><th>تأخير (د)</th><th>انصراف مبكر (د)</th><th>الحالة</th><th>إضافي (د)</th></tr></thead><tbody id="a-body"></tbody></table></div>
+  </section>
+
+  <section id="p-pay26" class="panel" hidden>
+    <div class="filters">
+      <label>بحث<input type="search" id="p6-q"></label>
+      <label>الموقع<select id="p6-site"><option value="">كل المواقع</option></select></label>
+    </div>
+    <div class="grid" id="p6-kpis"></div>
+    <div class="card"><table><thead><tr><th>الكود</th><th>الاسم</th><th>الموقع</th><th>الثابت</th><th>أيام غياب</th><th>أيام تأخير</th><th>الإضافي</th><th>الخصومات</th><th>الصافي</th></tr></thead><tbody id="p6-body"></tbody></table></div>
+  </section>
+
+  <section id="p-y27" class="panel" hidden>
+    <div class="grid" id="y-kpis"></div>
+    <div class="chart"><canvas id="y-chart" height="110"></canvas></div>
+    <div class="card"><table><thead><tr><th>الشهر</th><th>عدد الموظفين</th><th>الأساسي الثابت</th><th>الخصومات</th><th>الصافي</th></tr></thead><tbody id="y-body"></tbody></table></div>
+    <p class="note">أرقام 2027 محسوبة بدون بصمات لسه، فالحسابات هنا أساسي ناقص التأمينات والقسط الطبي والضريبة.</p>
+  </section>
+
+  <section id="p-bal" class="panel" hidden>
+    <div class="filters"><label>بحث<input type="search" id="b-q"></label></div>
+    <div class="card"><table><thead><tr><th>الكود</th><th>الاسم</th><th>الاستحقاق</th><th>المستخدم</th><th>المتبقي</th><th>العارضة</th><th>المرضية</th><th>بدون أجر</th><th>بدل مكتسب</th><th>بدل مستخدم</th></tr></thead><tbody id="b-body"></tbody></table></div>
+  </section>
+</main>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const fmt = (x, d=0) => (typeof x === 'number' ? x.toLocaleString('ar-EG', {maximumFractionDigits: d}) : '—');
+  const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+  const MON = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+  let D = null; const charts = {};
+
+  // ---- decrypt with password (key lives in memory only) ----
+  const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  async function decrypt(pw, enc) {
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+    const key = await crypto.subtle.deriveKey({name:'PBKDF2', salt: b64(enc.salt), iterations: enc.iter, hash:'SHA-256'},
+      base, {name:'AES-GCM', length:256}, false, ['decrypt']);
+    const pt = await crypto.subtle.decrypt({name:'AES-GCM', iv: b64(enc.iv)}, key, b64(enc.ct));
+    return JSON.parse(new TextDecoder().decode(pt));
+  }
+  $('go').addEventListener('click', async () => {
+    $('gerr').textContent = '';
+    try {
+      const enc = await (await fetch('data.enc.json', {cache:'no-store'})).json();
+      D = await decrypt($('pw').value, enc);
+      $('pw').value = '';
+      $('gate').hidden = true; $('app').hidden = false;
+      init();
+    } catch (e) { $('gerr').textContent = 'كلمة السر غلط'; }
+  });
+  $('pw').addEventListener('keydown', e => { if (e.key === 'Enter') $('go').click(); });
+
+  // ---- tabs ----
+  const TABS = ['att','pay26','y27','bal'];
+  function show(t) {
+    TABS.forEach(x => { $('t-'+x).setAttribute('aria-selected', x===t); $('p-'+(x==='att'?'att':x==='pay26'?'pay26':x==='y27'?'y27':'bal')).hidden = x!==t; });
+  }
+  TABS.forEach(x => $('t-'+x).addEventListener('click', () => show(x)));
+
+  // ---- attendance (Nov–Dec 2026) ----
+  let EMPS, ROWS, byKey;
+  function renderAtt() {
+    const d = $('a-date').value, q = $('a-q').value.trim().toLowerCase(), site = $('a-site').value, st = $('a-st').value;
+    const tb = $('a-body'); tb.textContent = '';
+    let n=0, pres=0, abs=0, off=0, late=0, ot=0;
+    for (const e of EMPS) {
+      const r = byKey.get(e.code+'|'+d); if (!r) continue;
+      if (q && !(e.code.toLowerCase().includes(q) || e.name.toLowerCase().includes(q))) continue;
+      if (site && e.site !== site) continue;
+      if (st==='in' && !r.in) continue; if (st==='late' && !(r.late>0)) continue; if (st==='abs' && !r.abs) continue;
+      if (st==='off' && !r.off) continue; if (st==='ot' && !(r.ot>0)) continue;
+      n++; if (r.in) pres++; if (r.abs) abs++; if (r.off) off++; if (r.late>0) late++; ot += r.ot||0;
+      const tr = el('tr');
+      const status = r.st || (r.off?'راحة':r.abs?'غائب':r.in?'حاضر':'—');
+      const cls = r.off?'':r.abs?'bad':r.in?'ok':'';
+      tr.append(el('td',e.code), el('td',e.name), el('td',e.site), el('td',r.in||'—'), el('td',r.out||'—'),
+        el('td', r.late?String(r.late):'—', r.late?'late':''), el('td', r.early?String(r.early):'—'), el('td', status, cls), el('td', r.ot?String(r.ot):'—'));
+      tb.append(tr);
+    }
+    if (!n) { const tr=el('tr'); const td=el('td','مفيش بيانات لليوم ده'); td.colSpan=9; td.style.textAlign='center'; tr.append(td); tb.append(tr); }
+    const k=$('a-kpis'); k.textContent='';
+    const kpi=(v,l)=>{const b=el('div',null,'kpi'); b.append(el('b',String(v)),el('span',l)); k.append(b);};
+    kpi(n,'موظف في الفلتر'); kpi(pres,'حاضر'); kpi(abs,'غائب'); kpi(off,'راحة'); kpi(late,'متأخر'); kpi((ot/60).toFixed(1),'ساعات إضافي');
+  }
+
+  // ---- payroll 2026 ----
+  let P6;
+  function renderPay26() {
+    const q=$('p6-q').value.trim().toLowerCase(), site=$('p6-site').value;
+    const tb=$('p6-body'); tb.textContent='';
+    let n=0, net=0, ded=0, ot=0;
+    for (const r of P6.rows) {
+      if (q && !(String(r.code).toLowerCase().includes(q) || String(r.name||'').toLowerCase().includes(q))) continue;
+      if (site && r.site!==site) continue;
+      n++; net+=+r.net||0; ded+=+r.deductions||0; ot+=+r.overtime||0;
+      const tr=el('tr');
+      tr.append(el('td',r.code), el('td',r.name||'—'), el('td',r.site||'—'), el('td',fmt(r.fixed)), el('td',String(r.absenceDays||0)),
+        el('td',String(r.lateDays||0)), el('td',fmt(r.overtime)), el('td',fmt(r.deductions)), el('td',fmt(r.net),'ok'));
+      tb.append(tr);
+    }
+    const k=$('p6-kpis'); k.textContent='';
+    const kpi=(v,l)=>{const b=el('div',null,'kpi'); b.append(el('b',v),el('span',l)); k.append(b);};
+    kpi(String(n),'موظف في الفلتر'); kpi(fmt(net),'إجمالي الصافي'); kpi(fmt(ded),'إجمالي الخصومات'); kpi(fmt(ot),'إجمالي الإضافي');
+  }
+
+  // ---- 2027 ----
+  function renderY27() {
+    const Y=D.y2027, ms=Y.months;
+    const tot=ms.reduce((a,m)=>({net:a.net+m.net,fixed:a.fixed+m.fixed,ded:a.ded+m.deductions}),{net:0,fixed:0,ded:0});
+    const k=$('y-kpis'); k.textContent='';
+    const kpi=(v,l)=>{const b=el('div',null,'kpi'); b.append(el('b',v),el('span',l)); k.append(b);};
+    kpi(String(Y.balances.length),'موظف في 2027'); kpi(fmt(tot.net),'إجمالي صافي السنة'); kpi(fmt(tot.fixed),'إجمالي الأساسي'); kpi(fmt(tot.ded),'إجمالي الخصومات');
+    const tb=$('y-body'); tb.textContent='';
+    for (const m of ms) { const tr=el('tr'); tr.append(el('td',MON[m.m-1]), el('td',String(m.employees)), el('td',fmt(m.fixed)), el('td',fmt(m.deductions)), el('td',fmt(m.net),'ok')); tb.append(tr); }
+    if (charts.y) charts.y.destroy();
+    charts.y = new Chart($('y-chart'), {type:'bar', data:{labels:MON, datasets:[{label:'الصافي', data:ms.map(m=>m.net), backgroundColor:'#2c6bd6'}]},
+      options:{responsive:true, plugins:{legend:{display:false}}, scales:{y:{beginAtZero:true}}}});
+  }
+
+  // ---- balances 2027 ----
+  function renderBal() {
+    const q=$('b-q').value.trim().toLowerCase(); const tb=$('b-body'); tb.textContent='';
+    for (const b of D.y2027.balances) {
+      if (q && !(String(b[0]).toLowerCase().includes(q) || String(b[1]).toLowerCase().includes(q))) continue;
+      const tr=el('tr');
+      // [code,name,entitlement,used,remaining,casual,sick,unpaid,maternity,paternity,hajj,childcare,subst earned,subst used,...]
+      tr.append(el('td',b[0]), el('td',b[1]), el('td',String(b[2])), el('td',String(b[3])), el('td',String(b[4]),b[4]<0?'bad':'ok'),
+        el('td',String(b[5])), el('td',String(b[6])), el('td',String(b[7])), el('td',String(b[12]??0)), el('td',String(b[13]??0)));
+      tb.append(tr);
+    }
+  }
+
+  function init() {
+    $('psub').textContent = 'بيانات آخر تحديث من الشيت';
+    EMPS = D.attendance.emps; ROWS = D.attendance.rows;
+    byKey = new Map(ROWS.map(r => [r.c+'|'+r.d, r]));
+    const sites = [...new Set(EMPS.map(e=>e.site).filter(Boolean))].sort();
+    for (const s of sites) { $('a-site').append(el('option',s)); }
+    const p6s = [...new Set(D.payroll2026.rows.map(r=>r.site).filter(Boolean))].sort();
+    P6 = D.payroll2026;
+    for (const s of p6s) { $('p6-site').append(el('option',s)); }
+    $('a-date').value = '2026-12-25';
+    $('a-date').addEventListener('change', renderAtt); $('a-q').addEventListener('input', renderAtt); $('a-site').addEventListener('change', renderAtt); $('a-st').addEventListener('change', renderAtt);
+    $('p6-q').addEventListener('input', renderPay26); $('p6-site').addEventListener('change', renderPay26);
+    $('b-q').addEventListener('input', renderBal);
+    renderAtt(); renderPay26(); renderY27(); renderBal();
+  }
+})();
+</script>
+</body>
+</html>
